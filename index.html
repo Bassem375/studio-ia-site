@@ -510,13 +510,13 @@ async function tryProv(k,messages,onDelta){
   }
 }
 async function callLLM(messages,onDelta,vision){
-  var usable=function(k){return k!=="puter"&&!PROV[k].local&&(!PROV[k].key||S.keys[k])}, order=[S.prov];
+  var usable=function(k){ if(k==="puter"){ try{ return !LOCAL&&!!(window.puter&&puter.auth.isSignedIn()); }catch(e){ return false; } } return !PROV[k].local&&(!PROV[k].key||S.keys[k]) }, order=[S.prov];
   if(S.last&&S.last!==S.prov&&usable(S.last)) order.push(S.last);
   Object.keys(PROV).forEach(function(k){ if(order.indexOf(k)<0&&usable(k)) order.push(k); });
   order=order.filter(function(k){return H[k]!=="ko"}).concat(order.filter(function(k){return H[k]==="ko"}));
   if(vision&&S.amod&&S.keys.gemini) order=["gemini"].concat(order.filter(function(k){return k!=="gemini"})); if(!S.amod) order=[S.prov]; noRetry=order.length>1; var first=null;
   for(var i=0;i<order.length;i++){
-    try{ var outp=await tryProv(order[i],messages,onDelta); H[order[i]]="ok"; S.last=order[i]; save(); refreshOpts(); return outp; }
+    try{ var outp=await tryProv(order[i],messages,onDelta); H[order[i]]="ok"; S.last=order[i]; if(i>0&&S.amod&&first&&/HTTP 402/.test(first.message||"")){ S.prov=order[i]; try{syncProv()}catch(e){} if(statusFn) statusFn("Crédits épuisés : passage à « "+PROV[order[i]].n+" »."); } save(); refreshOpts(); return outp; }
     catch(e){ H[order[i]]="ko"; refreshOpts(); if(!first) first=e; if(i+1<order.length&&statusFn) statusFn("« "+PROV[order[i]].n+" » indisponible : essai avec « "+PROV[order[i+1]].n+" »…"); }
   }
   throw first;
