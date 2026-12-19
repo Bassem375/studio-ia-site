@@ -551,6 +551,7 @@ async function callOne(prov,messages,nr,onDelta,model){
     }
     break;
   }
+  if(r.status===402) throw new Error("HTTP 402 — crédits épuisés chez "+P.n);
   if(!r.ok) throw new Error((r.status===503||r.status===429) ? "le service gratuit est saturé (HTTP "+r.status+")" : "HTTP "+r.status+" — "+txt.slice(0,160));
   var j; try{ j=JSON.parse(txt); }catch(e){ if(txt.trim()) return txt; throw new Error("réponse illisible"); }
   var out=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
@@ -645,7 +646,7 @@ $("key").onchange=function(){S.keys[S.prov]=this.value.trim();save();loadModelLi
 $("test").onclick=async function(){
   $("st").textContent="Test en cours…"; statusFn=function(x){$("st").textContent=x}; S.models[S.prov]=$("mod").value.trim(); S.keys[S.prov]=$("key").value.trim(); save();
   try{ noRetry=false; var o=await callOne(S.prov,[{role:"user",content:"Réponds uniquement : OK"}]); $("st").textContent="Connexion réussie : "+o.slice(0,40); }
-  catch(e){ $("st").textContent="Échec : "+e.message; }
+  catch(e){ $("st").textContent="Échec : "+friendly(e.message); }
 };
 if(/^(content|file):$/.test(location.protocol)){
   $("warn").hidden=false;
@@ -660,12 +661,13 @@ syncProv(); $("web").checked=S.web;
 $("web").onchange=function(){S.web=this.checked;save()};
 /* ---------- étape 1 : fiabilité ---------- */
 function friendly(m){
+  if(/HTTP 402|insufficient|pre-?paid|credit|balance|quota/i.test(m)) return "Ce fournisseur est payant et son solde ou ses crédits sont épuisés (HTTP 402). Rechargez le compte, ou choisissez un fournisseur gratuit : Groq, Gemini, Cerebras, OpenRouter (modèles :free) ou Puter.";
   if(/clé manquante/.test(m)) return "Il manque la clé de ce fournisseur. Collez-la dans les réglages ou choisissez Puter.";
   if(/cancel/i.test(m)) return "La connexion à Puter a été annulée. Touchez « Se connecter à Puter » dans les réglages, puis réessayez.";
-  if(/saturé|503|429/.test(m)) return "Le service gratuit est saturé en ce moment. Réessayez dans un instant ou changez de fournisseur.";
-  if(/401|403|Unauthorized|invalid/i.test(m)) return "La clé est refusée. Vérifiez-la dans les réglages.";
+  if(/saturé|HTTP (503|429)/.test(m)) return "Le service gratuit est saturé en ce moment. Réessayez dans un instant ou changez de fournisseur.";
+  if(/HTTP (401|403)|Unauthorized|invalid api|invalid key/i.test(m)) return "La clé est refusée. Vérifiez-la dans les réglages.";
   if(/image|vision|multimodal/i.test(m)) return "Ce modèle ne lit pas les images. Choisissez un modèle avec vision (Gemini avec clé gratuite, par exemple).";
-  if(/404|model/i.test(m)) return "Ce modèle n’est plus disponible. Choisissez-en un autre dans la liste des modèles.";
+  if(/HTTP 404|model not|no such model|unknown model/i.test(m)) return "Ce modèle n’est plus disponible. Choisissez-en un autre dans la liste des modèles.";
   if(/délai/.test(m)) return "Le service met trop de temps à répondre. Réessayez ou changez de fournisseur.";
   if(/connexion impossible/.test(m)) return "Pas de connexion au service. Vérifiez votre réseau ou désactivez le bloqueur de publicités. Certains services refusent aussi les appels depuis un navigateur.";
   return "Le modèle n’a pas répondu ("+m.slice(0,120)+").";
